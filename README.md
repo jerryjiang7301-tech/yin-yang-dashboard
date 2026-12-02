@@ -23,8 +23,8 @@ A trading-support dashboard should help a user move from a broad industry view t
 Requires Python 3.12 and a graphical desktop. The public edition was tested on macOS; Windows runtime has not yet been independently verified for this sanitized edition. Qt WebEngine requires graphics support. The application interface currently retains the original Chinese labels.
 
 ```bash
-git clone https://github.com/jerryjiang7301-tech/market-data-quality-audit.git
-cd market-data-quality-audit
+git clone https://github.com/jerryjiang7301-tech/yin-yang-dashboard.git
+cd yin-yang-dashboard
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r requirements.txt
