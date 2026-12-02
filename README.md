@@ -1,50 +1,45 @@
 # Yin Yang Dashboard
 
-An A-share-oriented desktop workspace for organizing industries, designing stock filters and monitoring emerging candidates. This portfolio edition uses the actual V5.5 PySide6 interface and a sanitized subset of its source, with an offline replay generated from fictional data.
+**An A-share trading desk tool that shows which stocks just passed a screen, when they first qualified, and which industry they belong to.**
 
-![The desktop replay and 3D industry map with simulated instruments](docs/replay.png)
+I designed and built this desktop application around a question a trader can ask at the open: *What changed on my watchlist, and why?* The industry map shows where candidates are appearing. Selecting a region brings up its stocks and their first qualifying times. Required filters control admission to the list; optional scores never override a failed filter.
 
-## The problem
+[See a five-minute example](#five-minutes-on-the-desk) · [Run the demo](#run-the-demo) · [Explore the engineering](docs/engineering.md) · [![Tests](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml)
 
-A trading-support dashboard should help a user move from a broad industry view to a focused list without losing the reasons behind a result. It also needs to deal with missing fields, partial updates and data arriving at different times. This project explores that workflow with an interactive industry matrix, configurable rules and a separate scoring layer.
+![Desktop replay: a selected region on the 3D map at left and its qualifying stocks with their first-seen times in the center](docs/replay.png)
 
-## What to explore
+*From the V5.5 desktop app, using fictional securities. Left: select an industry region. Center: inspect its candidates. The column 首现 records the first qualifying observation, not the most recent refresh.*
 
-- **Industry classification:** place industries in a multi-stage matrix and view the Yang/Yin split in a 3D map.
-- **Filter and scoring layers:** build an ordered set of rules; scoring conditions are kept separate from pass/fail filters. Unknown data is not silently treated as a pass.
-- **Offline opening replay:** play a generated half-session of five-minute observations; candidates appear as fictional values cross the example threshold. Click the 3D map to inspect a region.
-- **Layout transfer:** export and import a layout code. The code represents configuration, not encryption, and should not be used for secrets.
-- **Data pipeline:** the source includes bounded concurrent batches and separate quote and metadata handling. The demo replay is synthetic and does not benchmark a provider.
+## Five minutes on the desk
 
-![Filter and scoring layers](docs/filters.png)
+Take **SIM0049.SZ**, a fictional stock in the default replay. The example screen requires cumulative turnover **above CNY 100 million** and excludes special-treatment stocks. Its turnover is the only eligibility condition that changes between these two observations:
 
-## Run the offline demo
+| Replay time | Cumulative turnover | What the trader sees |
+| :--- | ---: | :--- |
+| 10:10 | CNY 99 million | Not yet on the candidate list. |
+| 10:15 | CNY 104 million | Appears in its region with **10:15** as its first qualifying time. |
 
-Requires Python 3.12 and a graphical desktop. The public edition was tested on macOS; Windows runtime has not yet been independently verified for this sanitized edition. Qt WebEngine requires graphics support. The application interface currently retains the original Chinese labels.
+A later refresh can update turnover without overwriting that timestamp. This distinction lets a trader tell a **new arrival** from a stock that is simply **still on the list**. Neither event is a buy recommendation.
 
-```bash
-git clone https://github.com/jerryjiang7301-tech/yin-yang-dashboard.git
-cd yin-yang-dashboard
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python portfolio_demo.py
-```
+<details>
+<summary><strong>Inside the rule editor: eligibility versus scoring</strong></summary>
 
-On Windows, activate the environment with `.venv\Scripts\activate` and use `python` instead of `python3`. Open tab **04 模拟回放** and click **播放模拟数据** to start the replay. Tab **02 筛选层** contains the filter and scoring areas. Changing the rules can invalidate the confirmed demo setup; restart to restore it.
+![Two separate rule lists in the native desktop editor: required conditions above and optional scoring conditions below](docs/filters.png)
 
-## Privacy and scope
+A required rule can keep a stock off the list. An optional rule can add a point, but cannot admit or exclude a stock. Missing inputs are marked for verification instead of being treated as a successful check. [Rule evaluation](board_engine.py) · [Tests for that distinction](test_aesthetic_layer.py)
 
-The repository contains **no API tokens, real market-data database, personal layouts or broker accounts**. The example universe and replay are generated in code. Temporary configuration files are kept in an isolated temporary directory and removed on normal exit; replay frames are held in memory. An abnormal termination may leave temporary files for the operating system to clean up. The demo blocks its provider's credential access and Python HTTP requests. The retained provider adapter is source code only; real feeds and stock-detail charts are not verified or enabled in this demo.
+</details>
 
-The illustrative timestamps are not an exchange calendar, and the demo does not model real prices or investment outcomes. It is not a trading system or investment advice. This is a sanitized portfolio adaptation, not the packaged production application. The original interface is in Chinese; the README is in English.
+## Run the demo
 
-## Code and tests
-
-`main.py` and `board_workspace.py` implement the native workflow; `filter_engine.py`, `filter_store.py` and `board_engine.py` handle the filtering and scoring pipeline. `board_data.py` contains the batch-loading logic. `portfolio_demo.py` is the isolated entry point for this release and `demo_seed.py` generates its fictional universe.
+[Download the source ZIP](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/archive/refs/heads/main.zip) and extract it, or clone this repository. From the project directory, on macOS with Python 3.12:
 
 ```bash
-QT_QPA_PLATFORM=offscreen python -m unittest test_portfolio_demo test_aesthetic_layer test_chart_data test_quote_concurrency test_volume_activity test_board_stats test_filter_v3 -v
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python portfolio_demo.py
 ```
 
-The embedded 3D and chart components include third-party software. See the license files under `scene3d/` and `chart_assets/vendor/`.
+The interface is in Chinese. Open **04 模拟回放** (*Replay*) and click **播放模拟数据** (*Play demo*). Select a tile in the 3D map to inspect its stocks. **02 筛选层** (*Rule editor*) shows the required filters and optional scores side by side with their parameters.
+
+**Scope:** 96 fictional stocks, 24 industries and 36 five-minute observations, with a break for the A-share lunch recess. No API key or account is needed. This is a source download, not an installer; the public GUI was tested on macOS. [Windows setup, test commands and offline limitations](docs/engineering.md#running-and-testing).
