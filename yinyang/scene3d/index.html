@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>3D market map</title>
+<style>
+html,body{height:100%;margin:0;overflow:hidden;background:#eff4f2;font:13px -apple-system,BlinkMacSystemFont,sans-serif}
+#view,#labels{position:absolute;inset:0}#labels{pointer-events:none;overflow:hidden}
+.tile-label,.phase-label{position:absolute;transform:translate(-50%,-50%);text-align:center;color:#1c3831;font-size:10px;font-weight:600;line-height:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 2px white}
+.phase-label{color:#50655d}.tile-label.band{display:flex;justify-content:center;gap:8px}.tile-label[hidden],.phase-label[hidden]{display:none}canvas{display:block;width:100%;height:100%}
+#tools{position:absolute;top:8px;left:8px;right:8px;display:flex;align-items:center}#modes{display:flex;border:1px solid #cad6d1;border-radius:4px;overflow:hidden}
+#modes button{padding:5px 9px;background:white;border:0;border-right:1px solid #cad6d1;color:#40554c;cursor:pointer}#modes button:last-child{border-right:0}#modes button[aria-pressed="true"]{background:#a94759;color:white}#modes button:disabled{color:#9aa7a1;background:#edf1ef}
+#reset{margin-left:auto;border:1px solid #cad6d1;background:white;color:#40554c;border-radius:4px;width:30px;height:30px;cursor:pointer}#reset svg{width:17px;height:17px}
+#error{position:absolute;top:50%;left:15%;right:15%;background:white;padding:12px;border:1px solid #cdb1b3}button:focus-visible{outline:2px solid #a64254;outline-offset:1px}
+.plane-title{position:absolute;transform:translate(-50%,-50%);text-align:center;font-size:11px;font-weight:700;white-space:nowrap;text-shadow:0 1px 2px white}.plane-title[hidden]{display:none}#empty{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:#61786e;font-size:13px;font-weight:600;pointer-events:none}
+</style></head><body><main id="view" aria-label="Interactive 3D market map"></main><div id="labels" aria-hidden="true"></div><div id="empty" hidden></div><div id="tools"><div id="modes" role="group" aria-label="View mode"><button id="overview" aria-pressed="true">Overview</button><button id="yang" aria-pressed="false">Yang</button><button id="yin" aria-pressed="false">Yin</button></div><button id="reset" title="Reset view" aria-label="Reset view"></button></div><div id="error" hidden>3D view unavailable.</div><script src="scene.js"></script><script src="labels-en.js"></script></body></html>
