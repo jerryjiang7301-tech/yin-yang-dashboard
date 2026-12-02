@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' qrc:; style-src 'self' 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+  <title>Stock Chart</title>
+  <style>
+    * { box-sizing:border-box; }
+    html,body { margin:0; width:100%; height:100%; background:#fff; color:#526267; font:13px 'Segoe UI','Microsoft YaHei UI','PingFang SC',sans-serif; }
+    body { display:flex; flex-direction:column; }
+    #plot, #stacked { flex:1; min-height:0; width:100%; position:relative; }
+    #stacked { display:grid; grid-template-rows:minmax(0,1fr) minmax(0,1fr); gap:6px; }
+    #stacked[hidden], #plot[hidden] { display:none; }
+    .chart-section { display:flex; flex-direction:column; min-height:0; }
+    .chart-section h2 { margin:0; padding:3px 8px; height:23px; font-size:12px; font-weight:600; color:#667980; border-bottom:1px solid #edf0f2; }
+    .plot { flex:1; min-height:0; position:relative; }
+    .chart { width:100%; height:100%; }
+    .minute-info { display:none; position:absolute; top:5px; left:8px; right:65px; z-index:2; pointer-events:none; font-size:11px; line-height:17px; }
+    .minute-info span { display:inline-block; margin-right:9px; }
+    footer { height:19px; padding:0 8px; text-align:right; color:#8a9296; font-size:10px; white-space:nowrap; overflow:hidden; }
+  </style>
+  <script src="vendor/klinecharts.min.js"></script>
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script defer src="chart.js"></script>
+</head>
+<body>
+  <div id="plot"><div id="chart" class="chart"></div><div id="minute-info" class="minute-info"></div></div>
+  <div id="stacked" hidden>
+    <section class="chart-section"><h2>分时</h2><div class="plot"><div id="minute-chart" class="chart"></div><div id="stack-minute-info" class="minute-info"></div></div></section>
+    <section class="chart-section"><h2>日K</h2><div class="plot"><div id="daily-chart" class="chart"></div><div id="daily-info" hidden></div></div></section>
+  </div>
+  <footer>KLineChart 9.8.12 · Apache-2.0</footer>
+</body>
+</html>

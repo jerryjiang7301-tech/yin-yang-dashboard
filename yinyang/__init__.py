@@ -1,1 +1,0 @@
-"""Offline desktop research demonstration."""

@@ -10,6 +10,6 @@ jobs:
           python-version: '3.12'
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libnss3 libxkbcommon-x11-0 libxcb-cursor0
       - run: python -m pip install -r requirements.txt
-      - run: python -m unittest discover -s tests -v
+      - run: python -m unittest test_portfolio_demo test_aesthetic_layer test_chart_data test_quote_concurrency test_volume_activity test_board_stats test_filter_v3 -v
         env:
           QT_QPA_PLATFORM: offscreen
