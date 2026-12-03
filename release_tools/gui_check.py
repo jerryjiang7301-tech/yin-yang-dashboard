@@ -36,7 +36,20 @@ def check(app, desk, report):
                 raise ValueError('; '.join(errors))
             if desk.isVisible() and desk.map.applied and chart.applied:
                 stages.append('visible Qt window; map and chart acknowledged current data')
-                finish(True, 'Automated GUI check, not physical-device sign-off')
+                def rendered(mode):
+                    if mode == '2D (no WebGL2)':
+                        # Route a real DOM button through the WebChannel back into the stock table.
+                        target = desk.regions.itemData(1)
+                        desk.map.page().runJavaScript(
+                            "Array.from(document.querySelectorAll('button[data-scope]')).find("
+                            "b => b.dataset.scope === " + json.dumps(target) + ")?.click()")
+                        def verify_selection():
+                            ok = desk.regions.currentData() == target and all(r['scope'] == target for r in desk.rows) and bool(desk.rows)
+                            finish(ok, mode + ('; verified region selection' if ok else '; region selection failed'))
+                        QTimer.singleShot(1000, verify_selection)
+                    else:
+                        finish(mode == '3D (WebGL2)', str(mode))
+                desk.map.page().runJavaScript("window.mapRenderer", rendered)
             elif monotonic() >= deadline:
                 finish(False, f'render timeout: map={desk.map.applied}, chart={chart.applied}')
             else:
