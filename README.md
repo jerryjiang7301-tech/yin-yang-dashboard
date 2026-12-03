@@ -1,4 +1,4 @@
-# Yin Yang Dashboard
+# Yin Yang Dashboard <img align="right" src="docs/yin-yang.svg" width="40" height="40" alt="Black and white yin-yang logo">
 
 **An A-share desktop monitor for one question at the open: which stocks just passed my screen?**
 
