@@ -2,7 +2,17 @@
 
 [Back to the dashboard](../README.md)
 
-The public replay uses the V5.5 desktop interface and its rule evaluator. The provider is replaced at the demo entry point; the replay is not a recording of a live session or a benchmark of the data service.
+The English desk replay and original Chinese workspace share the rule evaluator, first-hit logic, 3D map and stock-chart renderer. The English desk exposes one adjustable turnover gate; it is not a translation of every advanced editor or a mirror of edits in the other workspace.
+
+```mermaid
+flowchart LR
+    A[Synthetic quotes] --> B[Timestamped snapshots]
+    B --> C[Required rules and optional scores]
+    C --> D[First qualifying time by region and ticker]
+    D --> E[Map and stock monitor at replay time]
+    A --> F[Prior candles and partial current day]
+    F --> E
+```
 
 | Design decision | Why it matters at the desk | Where to verify it |
 | --- | --- | --- |
@@ -26,9 +36,21 @@ py -3.12 -m venv .venv
 The public GUI has been exercised on macOS; the Windows instructions are provided for convenience, not a claim of Windows validation. On macOS or Linux with the virtual environment active, run the same test modules as CI:
 
 ```bash
-QT_QPA_PLATFORM=offscreen python -m unittest test_portfolio_demo test_aesthetic_layer test_chart_data test_quote_concurrency test_volume_activity test_board_stats test_filter_v3 -v
+QT_QPA_PLATFORM=offscreen python -m unittest discover -v
 ```
 
 **Data boundary.** [The seed generator](../demo_seed.py) creates fictional securities. Replay frames stay in memory; the demo's isolated temporary configuration directory is removed on normal exit. A crash may leave temporary files. No personal layouts, account credentials or real market-data files are needed. Exported layout codes are readable configuration, not encrypted storage.
 
-The replay does not cover exchange holidays, live feeds, real stock-detail charts or trading execution. Changes to the demo rules can invalidate the starting configuration; restarting restores it. Third-party notices are in [the 3D component](../scene3d/) and [the chart vendor directory](../chart_assets/vendor/).
+The candles are generated in memory from fixed per-symbol seeds. The March 10 replay uses a finite set of prior weekdays, omitting the [2026 Spring Festival closure](https://www.sse.com.cn/disclosure/dealinstruc/closed/c/c_20251222_10802510.shtml); this fixture is not a general exchange calendar. Turnover is deliberately scripted to make the threshold example repeatable. No live feeds, order execution or backtest results are demonstrated. Third-party notices are in [the 3D component](../scene3d/) and [the chart vendor directory](../chart_assets/vendor/).
+
+## What one screen refresh costs
+
+Run `python benchmarks/screen_tick.py`. Each fixture uses non-ST and turnover rules on one synthetic snapshot per stock; exactly half qualify. The benchmark evaluates the rules and records first hits. Inputs are constructed before timing, with one warm-up and nine measured runs. Peak Python allocations are measured on a separate run so tracing does not distort the reported timings.
+
+| Stocks | Median elapsed | Peak Python allocations |
+| ---: | ---: | ---: |
+| 100 | 0.95 ms | 0.10 MiB |
+| 1,000 | 11.37 ms | 1.00 MiB |
+| 5,000 | 55.36 ms | 5.01 MiB |
+
+One run on an arm64 Mac, Darwin 23.0.0, Python 3.12.16. These are not GUI latency, process RSS, full-session playback speed or live-feed throughput.

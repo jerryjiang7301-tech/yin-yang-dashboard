@@ -70,7 +70,7 @@ class ChartBridge(QObject):
 
 
 class FinancialChartView(QWebEngineView):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, english=False):
         super().__init__(parent)
         self.ready, self.applied = False, False
         self.revision, self.state = 0, None
@@ -86,7 +86,10 @@ class FinancialChartView(QWebEngineView):
         self.chart_page.setWebChannel(self.channel)
         self.bridge.connected.connect(self.on_ready)
         self.bridge.acknowledged.connect(lambda revision: setattr(self, "applied", revision == self.revision))
-        self.setUrl(QUrl.fromLocalFile(str(CHART_ROOT / "index.html")))
+        url = QUrl.fromLocalFile(str(CHART_ROOT / "index.html"))
+        if english:
+            url.setQuery("lang=en")
+        self.setUrl(url)
 
     def on_ready(self):
         self.ready = True
@@ -129,9 +132,11 @@ class ChartTask(QRunnable):
 
 
 class StockChartPanel(QWidget):
-    def __init__(self, parent, clock, embedded=True):
+    def __init__(self, parent, clock, embedded=True, english=False):
         super().__init__(parent)
         self.clock = clock
+        self.english = english
+        self.replay_source = None
         self.embedded = embedded
         self.client = IFind()
         self.pool = QThreadPool(self)
@@ -164,7 +169,7 @@ class StockChartPanel(QWidget):
         layout.setSpacing(4)
         header = QHBoxLayout()
         header.setSpacing(10)
-        self.stock_name = QLabel("个股")
+        self.stock_name = QLabel("Select a stock" if english else "个股")
         self.stock_name.setWordWrap(True)
         self.stock_name.setStyleSheet("font-size:15px;font-weight:600")
         self.stock_code = QLabel()
@@ -201,7 +206,7 @@ class StockChartPanel(QWidget):
         mode = "daily" if self.tabs.currentIndex() == 0 else "minute"
         rows = self.data[mode] if self.data else []
         prior = self.data.get("prior", []) if self.data else []
-        reference = prior[-1].get("close") if prior else None
+        reference = prior[-1].get("close") if prior else (self.data or {}).get("referenceClose")
         state = {"key": self.ticker + ":" + self.last_asof[:10], "mode": "stacked" if self.embedded else mode, "session": self.last_asof[:10],
                              "referenceClose": reference,
                              "rows": chart_rows(rows, volume_average=mode == "daily")}
@@ -214,7 +219,7 @@ class StockChartPanel(QWidget):
         if ticker == self.ticker and asof == self.last_asof and self.data is not None:
             return
         if self.view is None:
-            self.view = FinancialChartView(self)
+            self.view = FinancialChartView(self, self.english)
             self.chart_layout.replaceWidget(self.chart_placeholder, self.view)
             self.chart_placeholder.hide()
             self.chart_placeholder.deleteLater()
@@ -239,6 +244,12 @@ class StockChartPanel(QWidget):
     def request(self, asof):
         if not asof:
             self.stamp.setText("行情时间不可用")
+            return
+        if self.replay_source is not None:
+            self.data = self.replay_source(self.ticker, asof)
+            self.last_asof = asof
+            self.stamp.setText(("Synthetic OHLC · as of " if self.english else "模拟行情 · 截至 ") + asof)
+            self.render()
             return
         self.pending = (self.generation, self.ticker, asof)
         if self.worker is None:

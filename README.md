@@ -1,14 +1,14 @@
 # Yin Yang Dashboard
 
-**An A-share trading desk tool that shows which stocks just passed a screen, when they first qualified, and which industry they belong to.**
+**An A-share desktop monitor for one question at the open: which stocks just passed my screen?**
 
-I designed and built this desktop application around a question a trader can ask at the open: *What changed on my watchlist, and why?* The industry map shows where candidates are appearing. Selecting a region brings up its stocks and their first qualifying times. Required filters control admission to the list; optional scores never override a failed filter.
+I built this tool to distinguish a new arrival from a stock that is merely still on the list. Select a region on the industry map to see its stocks, their cumulative turnover and the first time each one qualified. Scrub back and the monitor shows only what was known at that point.
 
 [See a five-minute example](#five-minutes-on-the-desk) · [Run the demo](#run-the-demo) · [Explore the engineering](docs/engineering.md) · [![Tests](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml)
 
-![Desktop replay: a selected region on the 3D map at left and its qualifying stocks with their first-seen times in the center](docs/replay.png)
+![25-second native desktop walkthrough: select Upstream, follow SIM0049 from CNY 99m to 104m, then rewind to before it qualified](docs/desk-replay.gif)
 
-*From the V5.5 desktop app, using fictional securities. Left: select an industry region. Center: inspect its candidates. The column 首现 records the first qualifying observation, not the most recent refresh.*
+*Recorded in the desktop app with fictional quotes. At 10:15 Shanghai time, watch the centre table: SIM0049 changes from Watching to New. Its first-seen timestamp stays at 10:15 as prices update.*
 
 ## Five minutes on the desk
 
@@ -16,8 +16,8 @@ Take **SIM0049.SZ**, a fictional stock in the default replay. The example screen
 
 | Replay time | Cumulative turnover | What the trader sees |
 | :--- | ---: | :--- |
-| 10:10 | CNY 99 million | Not yet on the candidate list. |
-| 10:15 | CNY 104 million | Appears in its region with **10:15** as its first qualifying time. |
+| 10:10 | CNY 99 million | Visible on the watchlist. Not yet qualified. |
+| 10:15 | CNY 104 million | Marked **New**. First seen: **10:15**. |
 
 A later refresh can update turnover without overwriting that timestamp. This distinction lets a trader tell a **new arrival** from a stock that is simply **still on the list**. Neither event is a buy recommendation.
 
@@ -40,6 +40,8 @@ python3.12 -m venv .venv
 .venv/bin/python portfolio_demo.py
 ```
 
-The interface is in Chinese. Open **04 模拟回放** (*Replay*) and click **播放模拟数据** (*Play demo*). Select a tile in the 3D map to inspect its stocks. **02 筛选层** (*Rule editor*) shows the required filters and optional scores side by side with their parameters.
+The demo opens in **English**. Click a region (or choose it from the menu), select a stock, and play or step through the session. Change the turnover gate and click **Apply screen** to start a fresh replay under the new rule. The right-hand charts show simulated intraday bars and daily candles; the current day is never filled in ahead of the clock.
+
+Switch to **中文** for the original desktop workspace, including the full rule editor. In **04 模拟回放**, click **播放模拟数据**, select a region and open **概念** to rank its stocks by how many selected concepts they share. This is tag overlap, not an investment score.
 
 **Scope:** 96 fictional stocks, 24 industries and 36 five-minute observations, with a break for the A-share lunch recess. No API key or account is needed. This is a source download, not an installer; the public GUI was tested on macOS. [Windows setup, test commands and offline limitations](docs/engineering.md#running-and-testing).

@@ -3,6 +3,38 @@ from collections import Counter
 from itertools import combinations
 
 
+def module_concepts(rows, concept_lookup):
+    """Count full concepts for unique stocks in the currently displayed module."""
+    stocks, counts, missing, empty = {}, Counter(), 0, 0
+    for row in rows:
+        ticker = row.get("ticker")
+        if not ticker or ticker in stocks:
+            continue
+        raw = concept_lookup(ticker).get("tags")
+        tags = None if raw is None else frozenset(tag.strip() for tag in raw if isinstance(tag, str) and tag.strip())
+        stocks[ticker] = {"ticker": ticker, "name": row.get("name") or ticker, "tags": tags}
+        if tags is None:
+            missing += 1
+        elif not tags:
+            empty += 1
+        else:
+            counts.update(tags)
+    return {"stocks": stocks, "counts": counts, "missing": missing, "empty": empty}
+
+
+def rank_concept_stocks(snapshot, selected):
+    selected = tuple(dict.fromkeys(selected))
+    ranked = []
+    for stock in snapshot["stocks"].values():
+        tags = stock["tags"]
+        if tags is None:
+            continue
+        hits = sum(concept in tags for concept in selected)
+        if hits:
+            ranked.append({**stock, "hits": hits})
+    return sorted(ranked, key=lambda stock: (-stock["hits"], stock["ticker"]))
+
+
 def market_concept_intersections(stocks, concepts):
     """Count each unique stock once; absent metadata is not an empty concept list."""
     pairs = {}

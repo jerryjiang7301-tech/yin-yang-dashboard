@@ -230,7 +230,7 @@ class Window(QMainWindow):
         host = QWidget()
         layout = QVBoxLayout(host)
         header = QHBoxLayout()
-        title = QLabel("产业矩阵 V5.5")
+        title = QLabel("产业矩阵 · 概念联动")
         title.setObjectName("title")
         header.addWidget(title)
         header.addStretch()
@@ -1055,8 +1055,6 @@ class Window(QMainWindow):
                     board.stop()
                     if board.enrich_worker is not None:
                         board.enrich_worker.cancel()
-                    if board.market_concept_worker is not None:
-                        board.market_concept_worker.cancel()
                     board.chart_panel.close()
             for worker in self.concept_workers.values():
                 worker.cancel()

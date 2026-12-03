@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (QComboBox, QCompleter, QDateEdit, QHBoxLayout, QH
                                QTreeWidgetItem, QToolButton, QVBoxLayout, QWidget)
 
 from board_data import minutes, preparation_coverage, prepare, quotes, static_eligible_groups
-from board_stats import distributions, market_concept_intersections
+from board_stats import distributions, module_concepts, rank_concept_stocks
 from board_engine import (SHANGHAI, add_events, all_groups, before_market, configured_groups, during_lunch, during_market, event_configuration_id,
                           emergence_candidates, evaluate_tick, fresh_quote, replay_frames)
 from core import assets, read_json, write_json
@@ -75,7 +75,7 @@ class TableModel(QAbstractTableModel):
             if key == "region":
                 return "iFinD 当前省份，历史回放并非历史时点地区。"
             if key == "concept":
-                return "iFinD当前概念的前两个，不代表历史时点概念。"
+                return "iFinD返回的当前完整概念，单元格空间不足时悬停查看；不代表历史时点概念。"
             if key == "amount":
                 return "实时为iFinD当日累计成交额；分钟回放为分钟成交额累加，可能与日线终值有差异。"
             if key == "first_emergence":
@@ -242,18 +242,10 @@ class BoardWorkspace(QWidget):
         self.region_cache = {}
         self.metadata_retry_until = {}
         self.enrich_worker = None
-        self.market_concept_worker = None
-        self.market_concept_task = None
-        self.market_concepts = {}
-        self.market_pairs = {}
-        self.market_concepts_loaded = False
-        self.concept_member_items = {}
-        self.concept_member_timer = QTimer(self)
-        self.concept_member_timer.setSingleShot(True)
-        self.concept_member_timer.setInterval(1000)
-        self.concept_member_timer.timeout.connect(self.refresh_concept_members)
-        self.market_concept_pool = QThreadPool(self)
-        self.market_concept_pool.setMaxThreadCount(1)
+        self.concept_scope = None
+        self.concept_selection = set()
+        self.concept_manual_selection = False
+        self.concept_snapshot = {"stocks": {}, "counts": {}, "missing": 0, "empty": 0}
         self.enrich_pool = QThreadPool(self)
         self.enrich_pool.setMaxThreadCount(1)
         self.enrich_update_timer = QTimer(self)
@@ -385,17 +377,26 @@ class BoardWorkspace(QWidget):
         self.industry_summary, self.industry_stats = self.make_stats_page("三级行业")
         self.concept_summary, self.concept_stats = self.make_stats_page("概念")
         concept_layout = self.insight_tabs.widget(2).layout()
-        self.market_concept_button = QPushButton("更新全市场概念交集")
-        self.market_concept_button.clicked.connect(self.update_market_concepts)
-        concept_layout.insertWidget(0, self.market_concept_button)
-        self.concept_stats.setHeaderLabels(["概念交集", "股票数", "分布"])
-        self.concept_stats.itemClicked.connect(self.show_concept_members)
+        concept_layout.insertWidget(0, QLabel("模块热门概念"))
+        self.concept_stats.setColumnCount(2)
+        self.concept_stats.setHeaderHidden(True)
+        self.concept_stats.setAlternatingRowColors(True)
+        self.concept_stats.setUniformRowHeights(True)
+        self.concept_stats.setToolTip("勾选概念，按命中概念数查看当前模块股票。")
+        for column in (0, 1):
+            self.concept_stats.header().setSectionResizeMode(column, QHeaderView.ResizeMode.Stretch)
+        self.concept_stats.setStyleSheet("QTreeWidget { font-size: 11px; } QTreeWidget::item { height: 20px; }")
+        self.concept_stats.itemChanged.connect(self.concept_selection_changed)
+        self.concept_member_title = QLabel("交集股票")
+        concept_layout.addWidget(self.concept_member_title)
         self.concept_members = QTreeWidget()
         self.concept_members.setRootIsDecorated(False)
-        self.concept_members.setHeaderLabels(["交集股票", "代码", "涨幅%"])
-        self.concept_members.header().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
-        self.concept_members.setMaximumHeight(150)
-        concept_layout.addWidget(self.concept_members)
+        self.concept_members.setAlternatingRowColors(True)
+        self.concept_members.setUniformRowHeights(True)
+        self.concept_members.setToolTip("点击股票，在右侧打开对应图表。")
+        self.concept_members.setStyleSheet("QTreeWidget, QHeaderView::section { font-size: 10px; } QTreeWidget::item { height: 18px; }")
+        self.concept_members.itemClicked.connect(self.open_concept_stock)
+        concept_layout.addWidget(self.concept_members, 2)
         lower_layout.addWidget(self.insight_tabs)
         left_split.addWidget(lower)
         left_split.setSizes([340, 360])
@@ -586,75 +587,97 @@ class BoardWorkspace(QWidget):
         label = "当日区域涌现" if self.selected_scope else "当前通过筛选"
         self.industry_summary.setText(f"{label} · {stats['total']}只 · 行业缺失 {stats['missing_industry']}只")
         self.fill_stats(self.industry_stats, stats["industries"])
-        if not self.market_concepts_loaded and self.market_concept_worker is None and self.market_concept_task is None:
-            self.concept_summary.setText("全市场股票库概念交集 · 尚未更新；使用当前概念，非历史时点概念")
+        if self.concept_scope != self.selected_scope:
+            self.concept_scope = self.selected_scope
+            self.concept_manual_selection = False
+            self.concept_selection.clear()
+        self.concept_snapshot = module_concepts(rows if self.selected_scope else [], lookup)
+        snapshot = self.concept_snapshot
+        if not self.selected_scope:
+            self.concept_summary.setText("请选择结构模块")
+        else:
+            title = next((group["title"] for group in self.display_groups if group["scope"] == self.selected_scope), "当前模块")
+            self.concept_summary.setText(f"{title} · {len(snapshot['stocks'])}只\n概念缺失 {snapshot['missing']}只 · 无概念 {snapshot['empty']}只 · 当前概念")
+        self.concept_summary.setToolTip("使用股票的完整当前概念；历史回放不是历史时点概念。")
+        ordered = sorted(snapshot["counts"], key=lambda name: (-snapshot["counts"][name], name))
+        if not self.concept_manual_selection:
+            self.concept_selection = set(ordered[:3])
+        ordered += sorted(self.concept_selection - set(ordered))
+        self.render_concept_choices(ordered)
+        self.render_concept_members()
 
-    def update_market_concepts(self):
-        if self.market_concept_worker is not None or self.market_concept_task is not None:
+    def render_concept_choices(self, ordered):
+        position = self.concept_stats.verticalScrollBar().value()
+        self.concept_stats.blockSignals(True)
+        self.concept_stats.setUpdatesEnabled(False)
+        self.concept_stats.clear()
+        for offset in range(0, len(ordered), 2):
+            item = QTreeWidgetItem(self.concept_stats)
+            item.setFlags(item.flags() | Qt.ItemFlag.ItemIsUserCheckable)
+            for column, name in enumerate(ordered[offset:offset + 2]):
+                item.setText(column, f"{name}  {self.concept_snapshot['counts'].get(name, 0)}只")
+                item.setToolTip(column, name)
+                item.setData(column, Qt.ItemDataRole.UserRole, name)
+                item.setCheckState(column, Qt.CheckState.Checked if name in self.concept_selection else Qt.CheckState.Unchecked)
+        self.concept_stats.setUpdatesEnabled(True)
+        self.concept_stats.blockSignals(False)
+        self.concept_stats.verticalScrollBar().setValue(position)
+
+    def concept_selection_changed(self, item, column):
+        if column not in (0, 1):
             return
-        stocks = dict(self.host.data.stocks)
-        self.market_concepts = {}
-        self.market_concept_button.setEnabled(False)
-        self.concept_summary.setText(f"全市场股票库 {len(stocks)}只 · 正在获取概念")
-        task = MetadataWorker(stocks, self.root, fail_fast=True)
-        self.market_concept_worker = task
-        def batch(values):
-            for ticker, value in values.items():
-                if value.get("concepts") is not None:
-                    self.market_concepts[ticker] = value["concepts"]
-            self.concept_summary.setText(f"全市场股票库 {len(stocks)}只 · 已取得 {len(self.market_concepts)}只概念")
-        def finish(failed_tickers):
-            self.market_concept_worker = None
-            concepts = dict(self.market_concepts)
-            calc = Task(lambda: market_concept_intersections(stocks, concepts))
-            self.market_concept_task = calc
-            def done(result):
-                self.market_concept_task = None
-                self.market_concept_button.setEnabled(True)
-                self.market_concepts_loaded = True
-                self.market_pairs = result["pairs"]
-                incomplete = " · 部分数据未取得，可重试" if failed_tickers else ""
-                self.concept_summary.setText(f"全市场股票库 {result['total']}只 · 概念缺失 {result['missing']}只 · 无概念 {result['empty']}只{incomplete}\n当前概念，非历史时点；前100组，涨幅仅显示已有行情")
-                ordered = result["top"]
-                self.concept_stats.clear()
-                self.concept_members.clear()
-                self.concept_member_items = {}
-                maximum = len(ordered[0][1]) if ordered else 1
-                for pair, tickers in ordered:
-                    item = QTreeWidgetItem(self.concept_stats, [" ∩ ".join(pair), str(len(tickers)), ""])
-                    item.setData(0, Qt.ItemDataRole.UserRole, pair)
-                    item.setData(2, Qt.ItemDataRole.UserRole, len(tickers) / maximum)
-            def failed(_message):
-                self.market_concept_task = None
-                self.market_concept_button.setEnabled(True)
-                self.concept_summary.setText("全市场概念统计失败，请重试")
-            calc.signals.result.connect(done)
-            calc.signals.error.connect(failed)
-            self.market_concept_pool.start(calc)
-        task.signals.batch.connect(batch)
-        task.signals.done.connect(finish)
-        self.market_concept_pool.start(task)
+        name = item.data(column, Qt.ItemDataRole.UserRole)
+        if not name:
+            return
+        self.concept_manual_selection = True
+        if item.checkState(column) == Qt.CheckState.Checked:
+            self.concept_selection.add(name)
+        else:
+            self.concept_selection.discard(name)
+        self.render_concept_members()
 
-    def show_concept_members(self, item, _column):
-        pair = tuple(item.data(0, Qt.ItemDataRole.UserRole) or ())
-        stocks = self.host.data.stocks
+    def render_concept_members(self):
+        counts = self.concept_snapshot["counts"]
+        selected = sorted(self.concept_selection, key=lambda name: (-counts.get(name, 0), name))
+        rows = rank_concept_stocks(self.concept_snapshot, selected)
+        self.concept_member_title.setText(f"交集股票 · 已选 {len(selected)} 个概念 · {len(rows)}只")
+        position = self.concept_members.verticalScrollBar().value()
+        current = self.concept_members.currentItem()
+        current_ticker = current.data(0, Qt.ItemDataRole.UserRole) if current else None
         self.concept_members.setUpdatesEnabled(False)
         self.concept_members.clear()
-        self.concept_member_items = {}
-        for ticker in self.market_pairs.get(pair, []):
-            self.concept_member_items[ticker] = QTreeWidgetItem(self.concept_members, [stocks.get(ticker, {}).get("name", ""), ticker, ""])
+        self.concept_members.setColumnCount(len(selected) + 2)
+        self.concept_members.setHeaderLabels(["股票", *selected, "命中"])
+        header = self.concept_members.header()
+        for column in range(len(selected) + 2):
+            header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
+        for column, name in enumerate(selected, 1):
+            width = max(34, min(76, header.fontMetrics().horizontalAdvance(name) + 8))
+            self.concept_members.setColumnWidth(column, width)
+            self.concept_members.headerItem().setToolTip(column, name)
+        self.concept_members.setColumnWidth(len(selected) + 1, 40)
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        for stock in rows:
+            marks = ["●" if name in stock["tags"] else "—" for name in selected]
+            item = QTreeWidgetItem(self.concept_members, [stock["name"], *marks, f"{stock['hits']}/{len(selected)}"])
+            item.setData(0, Qt.ItemDataRole.UserRole, stock["ticker"])
+            item.setToolTip(0, stock["ticker"] + " · " + "、".join(sorted(stock["tags"])))
+            if stock["ticker"] == current_ticker:
+                self.concept_members.setCurrentItem(item)
+            for column, mark in enumerate(marks, 1):
+                if mark == "●":
+                    item.setForeground(column, QBrush(QColor("#ae4054")))
         self.concept_members.setUpdatesEnabled(True)
-        self.refresh_concept_members()
+        self.concept_members.verticalScrollBar().setValue(position)
 
-    def refresh_concept_members(self):
-        current = {row.get("ticker"): row for row in self.current.values()}
-        for ticker, member in self.concept_member_items.items():
-            value = current.get(ticker, {}).get("change")
-            change = f"{value:+.2f}%" if isinstance(value, (int, float)) and math.isfinite(value) else ""
-            if member.text(2) != change:
-                member.setText(2, change)
-            if change:
-                member.setForeground(2, QBrush(QColor("#ba3447" if value > 0 else "#16826c" if value < 0 else "#52666a")))
+    def open_concept_stock(self, item, _column):
+        ticker = item.data(0, Qt.ItemDataRole.UserRole)
+        for index, row in enumerate(self.model.rows):
+            if row.get("ticker") == ticker:
+                self.table.selectRow(index)
+                self.table.scrollTo(self.model.index(index, 0))
+                self.open_stock_chart(self.model.index(index, 0))
+                break
 
     def schedule_enrichment(self, rows):
         if not getattr(self.host, "enable_concepts", True) or self.enrich_worker is not None:
@@ -671,7 +694,7 @@ class BoardWorkspace(QWidget):
             for ticker, value in values.items():
                 concepts = value.get("concepts")
                 if concepts is not None:
-                    self.concept_cache[ticker] = {"tags": concepts, "text": "、".join(concepts[:2]) if concepts else "暂无概念"}
+                    self.concept_cache[ticker] = {"tags": concepts, "text": "、".join(concepts) if concepts else "暂无概念"}
                 if value.get("region"):
                     self.region_cache[ticker] = value["region"]
                 if concepts is None or not value.get("region"):
@@ -805,8 +828,6 @@ class BoardWorkspace(QWidget):
         self.show_statistics(values)
         if self.model.replace(groups, values):
             self.table.clearSpans()
-        if self.concept_member_items and self.insight_tabs.currentIndex() == 2 and not self.concept_member_timer.isActive():
-            self.concept_member_timer.start()
         self.schedule_enrichment(values)
 
     def show_events(self):

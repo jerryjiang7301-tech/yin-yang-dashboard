@@ -1,6 +1,13 @@
 /* Offline KLineChart: shared time scale, price pane and volume pane. */
 "use strict";
 (() => {
+  const en = new URLSearchParams(location.search).get("lang") === "en";
+  if (en) {
+    document.documentElement.lang = "en";
+    document.querySelectorAll(".chart-section h2").forEach((h,i) => h.textContent = ["Intraday", "Daily candles"][i]);
+  }
+  const names = {"时间":"Time","日期":"Date","开":"O","高":"H","低":"L","收":"C","涨幅":"Change","成交量":"Vol"};
+  const tr = s => en ? s.replace(/时间|日期|成交量|涨幅|开|高|低|收/g, k => names[k]) : s;
   window.addEventListener("error", event => console.error(event.error?.stack || event.message));
   function makeRenderer(chartId, infoId) {
   const chartElement = document.getElementById(chartId), infoElement = document.getElementById(infoId);
@@ -40,15 +47,15 @@
     for (const [label,value] of [["时间",minuteFormat.format(row.timestamp)],["开",row.open.toFixed(2)],
       ["高",row.high.toFixed(2)],["低",row.low.toFixed(2)],["收",row.close.toFixed(2)]]) {
       const span = document.createElement("span");
-      span.textContent = `${label}: ${value}`;
+      span.textContent = `${tr(label)}: ${value}`;
       if (label === "收") span.style.color = row.close > row.open ? red : row.close < row.open ? green : grey;
       box.append(span);
     }
     const change = percent(row.close);
     if (change !== null) {
       const span = document.createElement("span");
-      span.textContent = `涨幅: ${change}`;
-      span.title = "相对此前一交易日收盘价（所选日期前复权口径）";
+      span.textContent = `${tr("涨幅")}: ${change}`;
+      span.title = en ? "Change from the previous close" : "相对此前一交易日收盘价（所选日期前复权口径）";
       span.style.color = row.close > referenceClose ? red : row.close < referenceClose ? green : grey;
       box.append(span);
     }
@@ -75,23 +82,23 @@
   klinecharts.registerIndicator({
     name:volName, shortName:"VOL", series:"volume", precision:0,
     minValue:0, shouldFormatBigNumber:true, calcParams:[],
-    figures:[{key:"volume", title:"成交量: ", type:"bar", baseValue:0, styles:barStyles}],
+    figures:[{key:"volume", title:tr("成交量: "), type:"bar", baseValue:0, styles:barStyles}],
     calc: rows => rows.map(row => ({volume:row.volume})),
     createTooltipDataSource:({crosshair}) => {
       const row = crosshair.paneId ? crosshair.kLineData : latestMinute;
       const value = Number.isFinite(row?.volume) ? klinecharts.utils.formatBigNumber(row.volume) : "--";
-      return {name:"",calcParamsText:"",icons:[],values:[{title:"成交量: ",value}]};
+      return {name:"",calcParamsText:"",icons:[],values:[{title:tr("成交量: "),value}]};
     }
   });
   klinecharts.registerIndicator({
     name:vol250Name, shortName:"VOL", series:"volume", precision:0,
     minValue:0, shouldFormatBigNumber:true, calcParams:[],
-    figures:[{key:"volume", title:"成交量: ", type:"bar", baseValue:0, styles:barStyles},
+    figures:[{key:"volume", title:tr("成交量: "), type:"bar", baseValue:0, styles:barStyles},
       {key:"vma", title:"MA250: ", type:"line"}],
     styles:{lines:[line("#9c7b33",1.3)]},
     calc: rows => rows.map(row => ({volume:row.volume, vma:row.volumeAverage250}))
   });
-  const chart = klinecharts.init(chartElement, {locale:"zh-CN", timezone:"Asia/Shanghai",
+  const chart = klinecharts.init(chartElement, {locale:en ? "en-US" : "zh-CN", timezone:"Asia/Shanghai",
     layout:[{type:"candle",options:{axisOptions:{name:`matrix_price_${chartId}`}}},{type:"xAxis",options:{axisOptions:{name:`matrix_session_${chartId}`,scrollZoomEnabled:false}}}],styles:{
     grid:{horizontal:{color:"#edf0f2",dashedValue:[2,4]}, vertical:{show:false}},
     candle:{type:"candle_solid", bar:{upColor:red,downColor:green,noChangeColor:grey,
@@ -100,10 +107,10 @@
       area:{lineColor:"#326d9c",lineSize:1.5,backgroundColor:"transparent",point:{show:false}},
       tooltip:{text:{size:chartId === "chart" ? 13 : 11,color:"#53636b",family},showType:"standard",
         custom:({current:row}) => !row || !Number.isFinite(row.close) ? [] : [
-          {title:activeMode === "daily" ? "日期: " : "时间: ",value:(activeMode === "daily" ? dayFormat : minuteFormat).format(row.timestamp)},
-          {title:"开: ",value:row.open.toFixed(2)}, {title:"高: ",value:row.high.toFixed(2)},
-          {title:"低: ",value:row.low.toFixed(2)},
-          {title:"收: ",value:{text:row.close.toFixed(2),color:row.close > row.open ? red : row.close < row.open ? green : grey}}
+          {title:tr(activeMode === "daily" ? "日期: " : "时间: "),value:(activeMode === "daily" ? dayFormat : minuteFormat).format(row.timestamp)},
+          {title:tr("开: "),value:row.open.toFixed(2)}, {title:tr("高: "),value:row.high.toFixed(2)},
+          {title:tr("低: "),value:row.low.toFixed(2)},
+          {title:tr("收: "),value:{text:row.close.toFixed(2),color:row.close > row.open ? red : row.close < row.open ? green : grey}}
         ]},
       priceMark:{high:{show:false},low:{show:false},last:{upColor:red,downColor:green,noChangeColor:grey}}},
     indicator:{lines:[line("#be7146"),line("#3d80ad"),line("#b04e7c"),line("#53885f"),line("#8574ad",1.3)],
@@ -166,7 +173,7 @@
       panes(state.mode);
       chart.applyNewData(state.rows, false, () => {
         const width = chart.getSize("candle_pane")?.width || chartElement.clientWidth - 70;
-        chart.setBarSpace(Math.max(3,Math.min(24,width / (state.mode === "daily" ? 80 : Math.max(30,state.rows.length)))));
+        chart.setBarSpace(Math.max(3,Math.min(24,width / (state.mode === "daily" ? Math.min(80,Math.max(12,state.rows.length+4)) : Math.max(30,state.rows.length)))));
         chart.setOffsetRightDistance(12);
         chart.scrollToRealTime();
         applied = state.revision;
