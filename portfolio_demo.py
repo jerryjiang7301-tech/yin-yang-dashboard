@@ -145,6 +145,9 @@ def main():
         language.currentIndexChanged.connect(switch)
         switch(0)
         window.show()
+        if len(sys.argv) == 3 and sys.argv[1] == '--check-packaged-gui':
+            from release_tools.gui_check import check
+            check(app, desk, Path(sys.argv[2]))
         return app.exec()
 
 

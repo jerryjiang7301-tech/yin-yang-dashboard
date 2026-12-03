@@ -2,9 +2,9 @@
 
 **An A-share desktop monitor for one question at the open: which stocks just passed my screen?**
 
-I built this tool to distinguish a new arrival from a stock that is merely still on the list. Select a region on the industry map to see its stocks, their cumulative turnover and the first time each one qualified. Scrub back and the monitor shows only what was known at that point.
+After talking with traders about how they monitor the open, I independently designed and built this dashboard around one distinction: a stock that has **just qualified** is not the same as one that is **still on the list**. Select a region to see the difference, or rewind the replay to inspect what was visible at the time.
 
-[See a five-minute example](#five-minutes-on-the-desk) · [Run the demo](#run-the-demo) · [Explore the engineering](docs/engineering.md) · [![Tests](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml)
+[See a five-minute example](#five-minutes-on-the-desk) · [Run the demo](#run-the-demo) · [Three engineering decisions I made](docs/engineering.md#three-decisions-i-made) · [![Tests](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/jerryjiang7301-tech/yin-yang-dashboard/actions/workflows/tests.yml)
 
 ![25-second native desktop walkthrough: select Upstream, follow SIM0049 from CNY 99m to 104m, then rewind to before it qualified](docs/desk-replay.gif)
 

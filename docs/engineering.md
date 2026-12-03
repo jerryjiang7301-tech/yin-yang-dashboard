@@ -14,12 +14,13 @@ flowchart LR
     F --> E
 ```
 
-| Design decision | Why it matters at the desk | Where to verify it |
-| --- | --- | --- |
-| Keep eligibility separate from scoring | A preferred characteristic should not quietly become a mandatory filter. An unknown input should not award a point. | [Tick evaluation](../board_engine.py) · [Scoring and region-isolation tests](../test_aesthetic_layer.py) |
-| Record the first passing observation by region and ticker | A refresh should update the stock's current values without making it look newly discovered. | [Event insertion](../board_engine.py) · [Replay and candidate tests](../test_portfolio_demo.py) |
-| Deliver completed quote batches without waiting for descriptive metadata | Prices can be useful before every label arrives. In the adapter test, a fake provider serves 1,000 symbols in batches of 200 with at most three requests in flight. A failed batch is not reported as a complete result. | [Quote adapter](../board_data.py) · [Concurrency and failure tests](../test_quote_concurrency.py) |
-| Invalidate confirmations when upstream inputs change | An approved screen belongs to a particular universe, layout and rule set. It should not silently carry forward after those inputs change. | [Workflow fingerprints](../matrix_workflow.py) · [Per-region filter storage](../filter_store.py) |
+## Three decisions I made
+
+**1. Keep a first hit separate from the latest quote.** Overwriting a row on every refresh is fine for displaying price, but it erases the answer to "when did this first qualify?" I keyed the event by region and ticker and kept its first passing observation. During replay the table uses the event history at the selected time, not the final list. The [rewind test](../test_desk_replay.py) checks that the 10:15 hit disappears at 10:10 and that changing the threshold produces a different first hit.
+
+**2. Separate admission from preference.** I gave mandatory rules and optional scores different jobs. A preferred characteristic can change a score, but it cannot put a stock on the list, and a missing input should not earn a point. The [rule tests](../test_aesthetic_layer.py) exercise the same stock with a passing, failing and unknown optional input.
+
+**3. Let useful prices arrive before all the labels do.** Waiting for the slowest batch or every concept tag makes the whole board feel stale. I separated quote delivery from descriptive enrichment, bounded concurrent quote requests and kept missing tags distinct from a known empty list. The [adapter tests](../test_quote_concurrency.py) exercise partial delivery and failed batches; the [concept tests](../test_board_stats.py) check what a missing label means in the displayed counts.
 
 **Follow one observation through the code.** Start at `start_demo_replay` in [the demo entry point](../portfolio_demo.py), which generates timestamped inputs. Then read `evaluate_tick` and `add_events` in [the board engine](../board_engine.py): the former evaluates what is true now; the latter preserves what happened first. Finally, `select_scene_scope` in [the native workspace](../board_workspace.py) links the map selection to the table.
 
@@ -33,7 +34,9 @@ py -3.12 -m venv .venv
 .\.venv\Scripts\python.exe portfolio_demo.py
 ```
 
-The public GUI has been exercised on macOS; the Windows instructions are provided for convenience, not a claim of Windows validation. On macOS or Linux with the virtual environment active, run the same test modules as CI:
+Windows verification has three levels: the source test suite, an [automated check of the packaged GUI](../.github/workflows/windows-candidate.yml), and [manual acceptance on a physical PC](windows-check.md). The packaging workflow builds the offline entry point, extracts the resulting ZIP to a fresh directory, and launches that copy without Python on PATH. It checks both WebEngine render acknowledgements and the first-hit rewind before making a tester artifact available. A physical-device release is **pending**, not implied by either CI result.
+
+On macOS or Linux with the virtual environment active, run the same test modules as CI:
 
 ```bash
 QT_QPA_PLATFORM=offscreen python -m unittest discover -v

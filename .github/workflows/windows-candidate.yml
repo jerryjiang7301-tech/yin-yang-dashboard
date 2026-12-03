@@ -1,0 +1,56 @@
+name: Windows desktop candidate
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  package:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build only the offline entry point from the public checkout
+        shell: pwsh
+        run: |
+          python -m venv "$env:RUNNER_TEMP/yybuild"
+          $python = "$env:RUNNER_TEMP/yybuild/Scripts/python.exe"
+          & $python -m pip install -r requirements.txt pyinstaller==6.17.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & $python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --name YinYangDashboard `
+            --add-data "assets/app-icon.png:assets" --add-data "assets/icons:assets/icons" `
+            --add-data "scene3d:assets/v2scene" --add-data "chart_assets:assets/charts" `
+            --recursive-copy-metadata PySide6 --collect-data tzdata portfolio_demo.py
+      - name: Archive and unpack the candidate away from the source
+        shell: pwsh
+        run: |
+          $out = New-Item -ItemType Directory "$env:RUNNER_TEMP/out"
+          Copy-Item docs/windows-check.md dist/YinYangDashboard/TESTING.txt
+          tar.exe -a -cf "$out/YinYangDashboard-windows-x64.zip" -C dist YinYangDashboard
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $zip = Get-Item "$out/YinYangDashboard-windows-x64.zip"
+          "$((Get-FileHash $zip).Hash.ToLower())  $($zip.Name)" | Set-Content "$out/SHA256SUMS.txt" -Encoding ascii
+          $test = New-Item -ItemType Directory "$env:RUNNER_TEMP/Fresh Windows Launch"
+          tar.exe -xf $zip -C $test
+      - name: Launch the extracted EXE and verify the rendered replay
+        shell: pwsh
+        run: |
+          $dir = "$env:RUNNER_TEMP/Fresh Windows Launch/YinYangDashboard"
+          $report = "$env:RUNNER_TEMP/out/gui-check.json"
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:PYTHONPATH,Env:PYTHONHOME -ErrorAction SilentlyContinue
+          $p = Start-Process "$dir/YinYangDashboard.exe" -WorkingDirectory $dir -PassThru `
+            -ArgumentList "--check-packaged-gui `"$report`""
+          if (-not $p.WaitForExit(120000)) { $p.Kill(); throw 'Packaged GUI did not close' }
+          Get-Content $report -ErrorAction Stop
+          if ($p.ExitCode -ne 0 -or -not (Get-Content $report -Raw | ConvertFrom-Json).passed) {
+            throw 'Packaged GUI check failed'
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64-candidate
+          path: ${{ runner.temp }}/out/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
